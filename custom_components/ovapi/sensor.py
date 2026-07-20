@@ -228,8 +228,9 @@ class OvApiSensor(Entity):
             if self._line_filter == ATTR_LINE_FILTER or stop['LinePublicNumber'] in self._line_filter.split(", "):
                 target_departure_time = datetime.strptime(stop['TargetDepartureTime'], "%Y-%m-%dT%H:%M:%S")
                 expected_arrival_time = datetime.strptime(stop['ExpectedDepartureTime'], "%Y-%m-%dT%H:%M:%S")
-                calculate_delay = expected_arrival_time - target_departure_time
-                delay = round(calculate_delay.seconds / 60)
+                # .total_seconds() correctly preserves negative values (e.g., -60 seconds = -1.0)
+                calculate_delay = (expected_arrival_time - target_departure_time).total_seconds()
+                delay = round(calculate_delay / 60)
                 if (self._line_direction == 0 or stop['LineDirection'] == self._line_direction):
                   stops_item = {
                     "destination": stop['DestinationName50'],
@@ -278,8 +279,14 @@ class OvApiSensor(Entity):
                             if next_stops_list[counter]["Delay"] == 0:
                                 departure_list.append(next_stops_list[counter]["TargetDepartureTime"].strftime('%H:%M'))
                             else:
-                                departure_list.append(next_stops_list[counter]["TargetDepartureTime"].strftime('%H:%M') +
-                                                      " + " + str(next_stops_list[counter]["Delay"]) + "m")
+                                # Handle future departures array formatting
+                                current_delay = next_stops_list[counter]["Delay"]
+                                if current_delay < 0:
+                                    departure_list.append(next_stops_list[counter]["TargetDepartureTime"].strftime('%H:%M') +
+                                                          " " + str(current_delay) + "m")
+                                else:
+                                    departure_list.append(next_stops_list[counter]["TargetDepartureTime"].strftime('%H:%M') +
+                                                          " + " + str(current_delay) + "m")
                     self._departures = departure_list
 
                     if stops_list[self._sensor_number]["Delay"] == 0:
@@ -287,8 +294,11 @@ class OvApiSensor(Entity):
                     else:
                         self._state = stops_list[self._sensor_number]["ExpectedArrivalTime"].strftime('%H:%M')
                 else:
+                    # Handle the main sensor state display
                     if stops_list[self._sensor_number]["Delay"] == 0:
                         self._state = self._departure
+                    elif stops_list[self._sensor_number]["Delay"] < 0:
+                        self._state = self._departure + ' ' + str(self._delay) + 'm'
                     else:
                         self._state = self._departure + ' +' + str(self._delay) + 'm'
 
